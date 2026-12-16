@@ -247,8 +247,7 @@ also catches a run that couldn't measure something.
 field is a warning rather than an error, so `warning` is the stricter setting.
 
 Output comes first either way. The report is printed and `--json-out` written
-before the threshold is checked, because the run that failed the build is the
-one whose output you need to read.
+before the threshold is checked, so a failed build still leaves you the output.
 
 ## Backends
 
@@ -265,9 +264,9 @@ chronoguard report "..." --base-url http://localhost:8000  # anything OpenAI-com
 | `ollama` | A local Ollama server. The default. | nothing, or `--backend ollama` |
 | `openai-compat` | vLLM, LM Studio, llama.cpp's server, text-generation-webui, OpenRouter, hosted APIs. | `--backend openai-compat`, or just `--base-url` |
 
-`--base-url` selects `openai-compat` on its own, since naming an OpenAI API root
-and getting an Ollama client is never what anyone meant. It accepts the root with
-or without the `/v1` suffix.
+`--base-url` selects `openai-compat` on its own, since an OpenAI API root only
+makes sense with that client. It accepts the root with or without the `/v1`
+suffix.
 
 ```python
 from chronoguard import OpenAICompatClient, ScenarioConfig, run_scenario
