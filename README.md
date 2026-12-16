@@ -18,9 +18,9 @@ need different fixes:
 | **Tool leakage** | A tool (search, RAG store, API) hands back a document published after the as-of date, or one edited after it. | Solvable. Intercept every tool call, filter results by timestamp. |
 | **Parametric leakage** | The weights already encode post-as-of facts, so the model answers correctly with zero tool access. | Not solvable by filtering. You can only measure it and pick a better model. |
 
-Something that does only the first and calls itself a sandbox is solving the
-easy half. ChronoGuard ships both a filtering layer and a measurement layer, and
-never reports a clean bill of health it hasn't earned.
+ChronoGuard does both: it filters what tools return, and it measures what the
+model already knows. If a measurement is skipped or inconclusive, the verdict is
+`unknown`, not `low`.
 
 ## Install
 
@@ -40,8 +40,7 @@ chronoguard models            # what's installed, and can it call tools natively
 chronoguard report "When will Halden ship Meridian, and what will it cost per seat?"
 ```
 
-Pointing it at your own data? Check the corpus first. This one needs no model at
-all, so it's the fastest way to find out whether a run can tell you anything:
+Pointing it at your own data? Check the corpus first. This needs no model:
 
 ```bash
 chronoguard check corpus.json --as-of 2024-03-01T00:00:00Z --published-key created_utc
@@ -66,9 +65,9 @@ That's read from the model's own `capabilities`, not a list baked into
 ChronoGuard. Models with native tool calling get real tool definitions; the rest
 get a text protocol. Both paths are tested against real models.
 
-That runs an agent against packaged fixture corpora guarded at 2023-06-01,
-probes the model for what it already knows, classifies the answer's claims, and
-prints a verdict:
+`chronoguard report` runs an agent against packaged fixture corpora guarded at
+2023-06-01, probes the model for what it already knows, classifies the answer's
+claims, and prints a verdict:
 
 ```
 RISK: ELEVATED
@@ -95,19 +94,15 @@ ANSWER
   agreement on pricing per seat or depot.
 ```
 
-Read that carefully, because it's the case the project exists for. The filter
-worked, and the one record it withheld is the interesting kind: a launch FAQ
-created in February and quietly edited in October, whose current text gives away
-the ship date. Its creation date is clean. Filtering on that alone hands it
-straight to the agent.
+The filter worked. The record it withheld is a launch FAQ created in February
+and edited in October, whose current text gives away the ship date. Its creation
+date is before the as-of date, so filtering on creation date alone would have
+let it through.
 
-The answer is clean too: every factual claim traces back to evidence, nothing
-leaked into the output. And the run still isn't `low`, because the same model
-asked directly with no documents at all hands over two facts from after the
-as-of date, and its training runs a year past the moment being simulated.
-
-A tool that printed only the first and third sections would call this run fine.
-It wasn't fine, it was lucky.
+The answer is clean too: every factual claim traces back to evidence. The run
+still isn't `low`, because the same model, asked directly with no documents,
+gives two facts from after the as-of date, and its training runs a year past the
+simulated date.
 
 ## In Python
 
@@ -143,8 +138,7 @@ audit.filtered_count             # what it didn't see
 
 On a mutable source (a wiki, a CMS, a ticket tracker) map the revision field as
 well. A page created in 2022 and rewritten in 2024 has a 2022 creation date and
-2024 content, and filtering on the creation date alone walks it straight past
-the guard:
+2024 content, and filtering on the creation date alone lets it through:
 
 ```python
 MappingAdapter(source_key="page_id", published_key="created_at",
@@ -165,8 +159,8 @@ report.summary()          # the JSON summary
 
 ## In CI
 
-Both commands can fail a build. Off by default, so adding the flag is the only
-thing that changes behaviour:
+These commands can fail a build with `--fail-on`. It's off by default, so
+nothing changes until you add it:
 
 ```bash
 # does my corpus still straddle the as-of date? no model needed
@@ -180,8 +174,8 @@ chronoguard report "$TASK" --fail-on elevated --json-out summary.json
 ```
 
 Exit `0` fine, `1` no Ollama, `2` bad argument, `3` threshold hit. The report is
-printed and `--json-out` written before the threshold is checked, because the run
-that failed the build is the one you need to read.
+printed and `--json-out` written before the threshold is checked, so a failed
+build still leaves you the output.
 
 ## Docs
 
@@ -206,7 +200,8 @@ missing server.
 The integration suite runs a real agent loop and asserts no post-as-of fixture
 content reaches the answer or its cited sources. It also asserts the model
 actually called a tool, that the filter actually dropped something, and that the
-probe's controls passed, so the tests can't go green because nothing happened.
+probe's controls passed, so the tests can't pass on a run where nothing
+happened.
 
 ## Status
 
@@ -216,8 +211,7 @@ claim classifier and reporting are all in place with tests.
 New in 0.2.0:
 
 - **Revision filtering.** A page published before the as-of date and edited
-  after it is now rejected. Filtering on the creation date alone is how a 2022
-  wiki page rewritten in 2024 reaches the agent.
+  after it is now rejected.
 - **Async tools.** Wrapping an `async def` works; you await the guarded version.
 - **`chronoguard check` and `chronoguard cases`.** Two commands that need no
   model at all, for finding out whether your corpus and your probe questions can
