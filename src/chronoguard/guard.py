@@ -36,12 +36,12 @@ This costs nothing on an immutable corpus, because a record with no `updated_at`
 is unaffected. You only see the new verdict once your adapter starts mapping a
 revision field.
 
-One asymmetry worth knowing about. An unparseable `published_at` gets the record
-rejected, because nothing then shows the content predates the cutoff. An
+The two fields are treated differently. An unparseable `published_at` gets the
+record rejected, because nothing then shows the content predates the cutoff. An
 unparseable `updated_at` on an otherwise clean record does not, because
 `published_at` already proved the content existed in time and all we've lost is
-whether it was later edited. Rejecting there would gut any real corpus over a
-few junk fields. `chronoguard check` counts them so they don't go unnoticed.
+whether it was later edited. Rejecting there would throw out most of a real
+corpus over a few junk fields. `chronoguard check` counts them so they don't go unnoticed.
 """
 
 from __future__ import annotations
