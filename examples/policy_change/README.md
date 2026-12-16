@@ -44,11 +44,12 @@ Then one wrap, and the agent can only see minutes published before 1 March:
 GuardedTool(archive.search, guard, archive.adapter, name="council_archive", audit=audit)
 ```
 
-That's the whole integration. No subclassing, no framework, no house format.
+No subclassing or framework needed.
 
 ## What's in the corpus
 
-[corpus.json](corpus.json) has eleven council records, built to have teeth:
+[corpus.json](corpus.json) has eleven council records, built to catch common
+mistakes:
 
 - **Five pre-as-of records** carrying what was actually knowable: the
   consultation, 61 percent opposed, the 4.50 pounds draft, the deferral, a memo
@@ -97,5 +98,5 @@ to spring. A leaking setup would say approved at 7.50 pounds from October.
    "unguarded leaks first" check.
 
 If your timestamps have no timezone, pass `assume_tz=timezone.utc` to the
-adapter. Without it they're treated as unusable and every record is dropped,
-which is the safe default rather than a bug.
+adapter. Without it they're treated as unusable and every record is dropped.
+That's the intended default.
