@@ -21,8 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       # Trusted publishing. No API token is stored anywhere; PyPI verifies the
-      # workflow's OIDC identity instead. Configure the publisher first, see
-      # docs/releasing.md.
+      # workflow's OIDC identity instead. The trusted publisher has to be set
+      # up on PyPI and TestPyPI before the first run.
       id-token: write
 
     steps:

@@ -45,7 +45,7 @@ RiskLevel = Literal["high", "elevated", "low", "unknown"]
 
 #: Least to most alarming. `unknown` sits above `low` because a run that could
 #: not measure something is not the same as one that measured it and found
-#: nothing, see docs/kb/verdict-never-reports-unearned-clean.md.
+#: nothing.
 RISK_ORDER: tuple[RiskLevel, ...] = ("low", "unknown", "elevated", "high")
 
 #: Bumped when a key is removed or its meaning changes. Adding a key does not

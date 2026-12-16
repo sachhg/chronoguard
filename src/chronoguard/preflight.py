@@ -14,14 +14,12 @@ which look like success from a distance:
   corpus that's genuinely all in the future. An agent with no evidence produces
   an answer from its weights alone, which is the opposite of what you wanted.
 * **Nothing dropped.** The corpus holds no post-as-of content at all, so the
-  guard never had anything to do and a clean run proves nothing. See
-  docs/kb/test-that-the-raw-tool-leaks-first.md.
+  guard never had anything to do and a clean run proves nothing.
 
 It also sniffs for timestamp fields you didn't map. A `last_modified` column
-sitting unmapped in `metadata` is a revision leak waiting to happen (see
-docs/kb/revision-dates-are-a-third-channel.md), and a date field that parses
-only once you assume a timezone is the difference between a usable corpus and
-one the guard rejects wholesale.
+sitting unmapped in `metadata` is a revision leak waiting to happen, and a date
+field that parses only once you assume a timezone is the difference between a
+usable corpus and one the guard rejects wholesale.
 
 Nothing here talks to a model, the network, or Ollama.
 """

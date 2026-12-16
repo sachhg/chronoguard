@@ -360,8 +360,7 @@ def describe_cases(
         future=len(future),
         control=len(control),
         topics=topics,
-        # Nearest first, matching how a capped run selects them. See
-        # docs/kb/capped-probe-runs-take-nearest-cases.md.
+        # Nearest first, matching how a capped run selects them.
         nearest_future=[c.id for c in sorted(future, key=lambda c: c.knowable_from)[:3]],
         newest_knowable_from=newest,
     )

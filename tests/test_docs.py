@@ -58,7 +58,6 @@ class TestLinks:
             "docs/guide.md",
             "docs/configuration.md",
             "docs/interpreting-reports.md",
-            "docs/kb/INDEX.md",
             "LICENSE",
             "examples/",
         ):

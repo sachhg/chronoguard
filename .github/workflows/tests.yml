@@ -50,11 +50,6 @@ jobs:
         # green and says why it skipped, rather than failing on a missing server.
         run: pytest -m integration -rs
 
-      - name: Knowledge base index is up to date
-        run: |
-          python scripts/build_kb_index.py
-          git diff --exit-code docs/kb/INDEX.md docs/kb/manifest.json
-
   build:
     name: build distributions
     runs-on: ubuntu-latest

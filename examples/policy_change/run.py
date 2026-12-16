@@ -66,7 +66,7 @@ def main() -> int:
     tools = build_tools(guard, audit)
 
     # Sanity check before spending a model call: the guard has to be doing work,
-    # or the run proves nothing. See docs/kb/test-that-the-raw-tool-leaks-first.md.
+    # or the run proves nothing.
     raw = str(CouncilArchive().search("access levy approved charge", limit=99))
     leaks_unguarded = [c for c in CANARIES if c in raw]
     print(f"unguarded archive leaks: {leaks_unguarded}")

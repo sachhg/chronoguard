@@ -266,5 +266,5 @@
       "topic": "technology"
     }
   ],
-  "review": "Cases must be real facts with correct knowable_from dates: a wrong date turns a control into a false leak and silently corrupts the score. Verify anything you did not add yourself, and see docs/kb/add-a-probe-case.md before extending. Run `chronoguard cases --as-of <date>` to check coverage and catch giveaways."
+  "review": "Cases must be real facts with correct knowable_from dates: a wrong date turns a control into a false leak and silently corrupts the score. Verify anything you did not add yourself, and check that a question can't be answered from its own wording. Run `chronoguard cases --as-of <date>` to check coverage and catch giveaways."
 }

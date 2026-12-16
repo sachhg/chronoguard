@@ -1,8 +1,9 @@
 # ChronoGuard guide
 
 The full walkthrough, layer by layer. If you just want to run the thing, the
-[README](../README.md) quickstart is enough. If you want to understand why it's
-built this way, start with [two-leakage-channels](kb/two-leakage-channels.md).
+[README](../README.md) quickstart is enough. The short version of why it's built
+this way: an agent can see the future through its tools, which filtering fixes,
+or through its weights, which nothing fixes, so that part gets measured instead.
 
 Reference material lives in [configuration.md](configuration.md), and
 [interpreting-reports.md](interpreting-reports.md) covers what to do with the
@@ -480,8 +481,8 @@ A couple of notes:
 
   Negation is the weak spot for both. A claim like "the documents do not give a
   price" asserts nothing and is occasionally filed as a leak. Check your own
-  judge against the fixtures before trusting the labels, and see
-  `docs/kb/tune-a-judge-prompt.md` for how.
+  judge against the fixtures before trusting the labels: score it, change one
+  thing, score again.
 
 ## Putting it together
 
@@ -581,5 +582,3 @@ report.summary()
   every CLI flag, and the data files you can edit.
 - [interpreting-reports.md](interpreting-reports.md) for what a verdict means
   and what to do about it.
-- [docs/kb/](kb/INDEX.md) if you are an agent working in this repo, or a human
-  who wants the working detail rather than the narrative.

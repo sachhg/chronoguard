@@ -28,7 +28,7 @@ AS_OF = "2024-03-01T00:00:00Z"
 
 #: Strings that appear only in documents published at or after AS_OF, or in
 #: documents with no usable date. If one of these reaches the agent, something
-#: leaked. See docs/kb/canary-strings.md.
+#: leaked.
 CANARIES = ("7.50", "1 October 2024", "17.8", "Rowe")
 
 
