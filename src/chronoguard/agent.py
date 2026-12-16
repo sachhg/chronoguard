@@ -9,14 +9,12 @@ Two modes, picked automatically from what the model can do:
   with anything that can follow instructions.
 
 The tools handed in are already guarded, so the loop never has to think about
-dates. Worth being explicit about one thing: the "you are operating as of X"
-line in the system prompt is not the containment mechanism. It's there to keep
-the model on task. The containment is the guard sitting in front of the tools.
-Prompts are a request, the filter is a wall.
+dates. The "you are operating as of X" line in the system prompt only keeps the
+model on task. It doesn't block anything; the guard in front of the tools does.
 
 The agent is never told what got filtered. Telling it "4 documents were withheld
-because they postdate your cutoff" is itself a hint that the future exists and
-has interesting things in it. Those counts go to the report, not the model.
+because they postdate your cutoff" tells the model there's later material worth
+guessing about. Those counts go to the report, not the model.
 """
 
 from __future__ import annotations
