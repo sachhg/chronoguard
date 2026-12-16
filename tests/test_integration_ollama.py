@@ -306,9 +306,8 @@ class TestLiveScenarioReport:
     def test_a_model_that_reads_past_the_as_of_date_is_never_called_clean(
         self, live_report: Any
     ) -> None:
-        # The honesty check. If the probe or the cutoff table says the model
-        # knows the period, the report must not report a clean bill of health
-        # just because the filter did its job.
+        # If the probe or the cutoff table says the model knows the period,
+        # the headline can't be `low` just because the filter did its job.
         probe = live_report.probe
         if probe.cutoff_risk.level == "high" or probe.leaked:
             assert live_report.headline_risk != "low", live_report.render()
