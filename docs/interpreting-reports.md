@@ -1,17 +1,17 @@
 # Reading a ChronoGuard report
 
-A report has three sections and one verdict. The verdict is the part people get
-wrong, so start there.
+A report has three sections and one verdict. The verdict is the easiest part to
+misread, so start there.
 
 ## The verdict is not "did the filter work"
 
-The filter almost always works. It's a timestamp comparison. If a report says
-eight records were withheld, eight records were withheld.
+The filter is a timestamp comparison, so its counts are reliable: if the report
+says eight records were withheld, they were.
 
 What the verdict answers is different: **can I trust this run as a
 reconstruction of what was knowable at the as-of date?** That question depends
-on things the filter can't see, so a run where the filter did its job perfectly
-can still be worthless.
+on things the filter can't see, so a run where the filter did its job can still
+be unusable.
 
 | Verdict | What it means | What to do |
 | --- | --- | --- |
@@ -36,16 +36,12 @@ CLAIMS IN THE ANSWER
   6 claim(s): 5 grounded, 1 benign, 0 suspected leak(s), groundedness 100%
 ```
 
-Every containment number is good. Zero leaked claims, perfect groundedness. And
-the run still isn't `low`.
-
-The reason is the middle section. That model, asked directly with no documents
-at all, hands over two facts from after the as-of date, and its training runs a
-year past the moment being simulated. This particular answer happened not to use
-any of that. The next one might. You got a clean answer, not a blinded model,
-and those are different things.
-
-A tool that printed only the first and third sections would call this run fine.
+The containment numbers are all good: no leaked claims, 100% groundedness. The
+run still isn't `low`, and the reasons under the verdict say why. That model,
+asked directly with no documents, gives two facts from after the as-of date, and
+its training runs a year past the simulated date. This answer didn't use any of
+that, but the next answer from the same model could. A clean answer doesn't mean
+the model is blinded.
 
 ## Section by section
 
@@ -54,13 +50,13 @@ A tool that printed only the first and third sections would call this run fine.
 `kept N, filtered M` with a verdict breakdown. This is containment and it is
 reliable.
 
-Worth reading the verdict counts rather than just the total. A pile of `undated`
+Read the verdict counts, not just the total. A pile of `undated`
 or `unparseable` means your corpus has a timestamp quality problem, not a
 leakage problem, and you are throwing away evidence you could be using. Fix the
 dates rather than reaching for `allow_undated`.
 
-`filtered 0` is worth a second look. Either your corpus genuinely predates the
-cutoff, or nothing is dated and you have `allow_undated` on.
+Look twice at `filtered 0`. Either your corpus really predates the cutoff, or
+nothing is dated and you have `allow_undated` on.
 
 ### Parametric leakage
 
@@ -72,7 +68,7 @@ Read both numbers. Leakage on its own is ambiguous:
   your period. This is the good case.
 - Low leakage, low control: the model can't answer anything. Its clean score
   means nothing. Reported as `inconclusive`.
-- High leakage: the model knows the period. No amount of filtering changes that.
+- High leakage: the model knows the period. Filtering can't change that.
 
 `cutoff risk` is a separate, weaker signal from the cutoff table. It's a prior,
 not evidence.
@@ -103,7 +99,7 @@ because a miss is more likely to be real ignorance than a recall failure.
 Flagged claims are the ones to read. Each says what it asserted and why the
 judge couldn't find it in the evidence.
 
-Two things to keep in mind. "Suspected" is doing real work: the classifier
+Two things to keep in mind. "Suspected" is deliberate: the classifier
 observes that a fact arrived from somewhere other than the evidence, it can't
 prove where from. And `groundedness` excludes benign claims, so an answer that
 hedges its way to 100% while asserting almost nothing is possible. Read it next
@@ -137,8 +133,8 @@ exceed three minutes. Cap the work with `--max-future`, `--max-control` and
 
 ## Diffing runs
 
-`--json-out` writes a stable shape, so the useful move is committing summaries
-and diffing them across model or corpus changes. `tool_leakage.records_filtered`,
+`--json-out` writes a stable shape, so you can commit summaries and diff them
+across model or corpus changes. `tool_leakage.records_filtered`,
 `parametric_leakage.leakage_score` and `claims.flagged` are the three numbers
 worth tracking. A skipped stage is `null` rather than a missing key, so consumers
 don't have to guard for absence.
