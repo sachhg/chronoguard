@@ -11,5 +11,4 @@ domain-agnostic on purpose.
 Each example is fictional. That's deliberate: no model has invented material in
 its weights, so anything from the future appearing in an answer came through a
 tool and nowhere else. With a real-world scenario you can't tell tool leakage
-from parametric leakage, which is the exact distinction ChronoGuard exists to
-make.
+from parametric leakage.
