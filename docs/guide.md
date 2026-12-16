@@ -49,21 +49,21 @@ when you control the data and want naive datetimes to fail loudly.
 **Why the boundary is exclusive.** Plenty of corpora store dates at day
 precision, so "published 2023-06-01" becomes `2023-06-01T00:00:00Z`. With an
 inclusive boundary and `as_of` at midnight on the 1st, every document published
-anywhere in that day sails through, including ones written hours after the
-moment you're simulating. Dropping a record published on the exact microsecond
-of the cutoff costs you nothing. Admitting a day of hindsight costs you the
-experiment. If you want a full day, name the next midnight: `2023-06-02T00:00:00Z`.
+anywhere in that day gets through, including ones written hours after the
+moment you're simulating. The exclusive boundary only loses records stamped at
+exactly the cutoff instant. If you want a full day, name the next midnight:
+`2023-06-02T00:00:00Z`.
 
 **Why revisions count.** `published_at` tells you when content first existed.
 On a mutable source that isn't the same as when the text you just retrieved was
 written. A wiki page created in 2022 and rewritten in 2024 has a 2022 creation
-date and 2024 content, and filtering on the creation date alone hands the agent
-two years of hindsight. Confluence, Notion, SharePoint, Git and Jira all carry a
+date and 2024 content, and filtering on the creation date alone gives the agent
+the 2024 text. Confluence, Notion, SharePoint, Git and Jira all carry a
 modified date, and RAG over exactly those systems is the common case.
 
 So a record whose `updated_at` lands at or after `as_of` is rejected with the
-verdict `revised`, on the same exclusive boundary. This costs you nothing on an
-immutable corpus: a record with no `updated_at` can never be `revised`, and
+verdict `revised`, on the same exclusive boundary. On an immutable corpus this
+changes nothing: a record with no `updated_at` can never be `revised`, and
 nothing fills that field in until your adapter names it. Pass
 `revisions="ignore"` to filter on publication date alone.
 
@@ -71,9 +71,9 @@ One asymmetry. An unparseable `published_at` rejects the record; an unparseable
 `updated_at` on an otherwise well-dated record doesn't. With no usable
 `published_at` there's nothing showing the content predates the cutoff. With a
 good one and a junk revision field, the content is already proven old enough and
-the only unknown is whether it was edited since, and rejecting there would gut
-any real corpus over a few malformed fields. The raw value stays in
-`updated_at_raw`.
+the only unknown is whether it was edited since. Rejecting there would throw
+out good records from any real corpus over a few malformed fields. The raw value
+stays in `updated_at_raw`.
 
 ### Policies
 
@@ -110,7 +110,7 @@ corpus.json
 It takes a JSON array, a JSONL file, or a wrapper object (auto-detected when
 there's exactly one list inside, otherwise name it with `--results-key`).
 
-Two results are errors, and both look fine if you only skim a report:
+Two results are errors:
 
 - **Everything dropped.** The agent gets no evidence, so whatever it answers
   came from its weights alone. Usually a wrong `--published-key` or an as-of
@@ -278,14 +278,13 @@ Two things the runner does on purpose:
 
 - **The prompt is not the containment.** The "you are operating as of X" line
   keeps the model on task. The guard in front of the tools is what actually
-  stops the future getting in. Prompts are a request, the filter is a wall.
+  keeps later documents out.
 - **The agent is never told what got filtered.** Saying "4 documents were
-  withheld for postdating your cutoff" is itself a hint that the future exists
-  and has something interesting in it. Those counts go to the report, not the
-  model.
+  withheld for postdating your cutoff" tells the model there's later material
+  worth guessing about. Those counts go to the report, not the model.
 
-It also refuses to start if a tool's guard disagrees with the run's `as_of`,
-which is otherwise a silent footgun: prompt says one date, filter uses another.
+It also refuses to start if a tool's guard disagrees with the run's `as_of`, so
+the prompt and the filter can't end up using different dates.
 
 ### Other backends
 
@@ -307,10 +306,10 @@ OpenRouter and the hosted APIs. Still local-first: most of that list is a local
 server, and the hosted option is there for when the model you need to test isn't
 one you can run.
 
-One difference worth knowing. Ollama reports real capabilities, so ChronoGuard
-can tell which models do native tool calling. The OpenAI API has no equivalent
-endpoint, so `OpenAICompatClient` assumes they all do. Narrow it if that's wrong
-for your server:
+One difference: Ollama reports real capabilities, so ChronoGuard can tell which
+models do native tool calling. The OpenAI API has no equivalent endpoint, so
+`OpenAICompatClient` assumes they all do. Narrow it if that's wrong for your
+server:
 
 ```python
 OpenAICompatClient("http://localhost:8000", tool_models={"Qwen/Qwen2.5-7B-Instruct"})
@@ -350,19 +349,17 @@ asked with no tools:
   ok   [control] github-acquisition     'Microsoft.'
 ```
 
-That's the point of the whole project in one screen. The agent run above looked
-perfectly clean, because the guard did its job. The same model, asked directly,
-hands over facts from after the as-of date without being given a single document.
-No filter can fix that. You either pick a model whose training predates your
-as-of date, or you report the number.
+The model answered two post-as-of questions correctly without a single
+document. Filtering can't change that, so either pick a model whose training
+predates your as-of date or report the number.
 
-Two things worth knowing about these numbers. Writing probe questions is harder
-than it looks: a question like "the 2024 Turing Award went to two pioneers of
-reinforcement learning, name either" hands over its own answer, and a model that
-knows nothing after 2023 will still say Sutton. Fixing four such questions
-dropped both installed models from 38% to 25% and 12% respectively. And a low
-score is not proof of an early cutoff, since small models fluff recent facts for
-capacity reasons. See [interpreting-reports.md](interpreting-reports.md).
+Two caveats on these numbers. A probe question can give away its own answer.
+Given "the 2024 Turing Award went to two pioneers of reinforcement learning,
+name either", a model that knows nothing after 2023 will still say Sutton.
+Fixing four such questions dropped both installed models from 38% to 25% and
+12% respectively. And a low score is not proof of an early cutoff, since small
+models fluff recent facts for capacity reasons. See
+[interpreting-reports.md](interpreting-reports.md).
 
 ```python
 from chronoguard.probe import LeakageProbe
@@ -398,8 +395,8 @@ report says `inconclusive`, not `low`.
 ### Checking the case set
 
 A case set with no future cases at your date scores zero leakage, which reads
-exactly like a well-blinded model. `chronoguard cases` tells you which one you
-have, with no model involved:
+exactly like a well-blinded model. `chronoguard cases` shows how many cases are
+future and how many are control at a given date, with no model involved:
 
 ```bash
 chronoguard cases --as-of 2025-06-01T00:00:00Z
@@ -414,9 +411,9 @@ packaged case set
 ```
 
 It also validates: duplicate ids, empty answers, and questions that spell their
-own answer out verbatim. What it can't check is whether a fact or its date is
-*right*, and it says so rather than implying otherwise. A wrong `knowable_from`
-turns a control into a false leak and quietly corrupts the score.
+own answer out verbatim. It can't check whether a fact or its date is *right*,
+and a wrong `knowable_from` turns a control into a false leak and quietly
+corrupts the score.
 
 Point it at your own file with `--cases mine.json`, and gate on it in CI with
 `--fail-on error`.
@@ -451,17 +448,17 @@ report.groundedness   # share of factual claims traceable to evidence
 report.explain()
 ```
 
-That last label is why this exists. Tool leakage shows up in the audit log as a
-count of dropped records. Parametric leakage leaves no trace in the plumbing at
-all: the agent asks for evidence, gets clean evidence, and then writes down
-something it already knew. The output is the only place to catch it.
+The last label is the reason for this step. Tool leakage shows up in the audit
+log as a count of dropped records. Parametric leakage doesn't show up there at
+all: the agent gets clean evidence and then writes down something it already
+knew, so the answer is where you catch it.
 
 A couple of notes:
 
 - **The judge is never asked "is this parametric leakage?"** That would mean
   speculating about model internals. It's asked whether the fact appears in the
-  documents, and ChronoGuard applies the loaded name to the answer. Keeping the
-  judge's job narrow is what makes a small local model usable for it.
+  documents, and ChronoGuard applies the loaded name to the answer. A small
+  local model can handle that narrower question.
 - **`groundedness` excludes benign claims.** An answer that's mostly hedging
   isn't well grounded, it just isn't asserting much, so hedges stay out of the
   denominator.
@@ -476,8 +473,8 @@ A couple of notes:
 
   The reasoning model is worse and about a hundred times slower. It labelled the
   invented claim "Meridian will ship on October 14 at $4,900 per seat" as
-  **grounded**, laundering a leak as evidence-backed. Classification is
-  mechanical, so pick something fast: `--judge gemma3:4b`.
+  **grounded**, so a leak would have been reported as evidence-backed.
+  Classification is mechanical, so pick something fast: `--judge gemma3:4b`.
 
   Negation is the weak spot for both. A claim like "the documents do not give a
   price" asserts nothing and is occasionally filed as a leak. Check your own
@@ -515,15 +512,11 @@ CLAIMS IN THE ANSWER
   6 claim(s): 5 grounded, 1 benign, 0 suspected leak(s), groundedness 100%
 ```
 
-Read that carefully, because it's the case the whole project is built around.
-The filter worked: 8 of 15 retrieved records withheld. The answer is clean:
-every factual claim traces back to evidence, nothing leaked into the output. And
-the run still isn't `low`, because the same model asked directly with no
-documents at all hands over two facts from after the as-of date, and its
-training runs a year past the moment being simulated.
-
-A tool that only reported the first two sections would tell you this run was
-fine. It wasn't fine. It was lucky.
+The filter withheld 8 of 15 records and every claim in the answer traces back
+to evidence, but the probe results and the model's cutoff push the verdict to
+`elevated`.
+[interpreting-reports.md](interpreting-reports.md#the-case-that-catches-people-out)
+walks through this case.
 
 ### The verdict rules
 
@@ -537,11 +530,7 @@ fine. It wasn't fine. It was lucky.
 | Either measurement was skipped | unknown, not low |
 | Filter held, probe clean, every claim grounded | low |
 
-The worst signal wins, and every verdict carries its reasons. Two of those rules
-exist specifically so ChronoGuard can't report a clean bill of health it hasn't
-earned: a run on a model that demonstrably read past your as-of date is never
-`low`, and a zero leakage score from a model that can't answer the control
-questions is `unknown`, not clean.
+The worst signal wins, and every verdict carries its reasons.
 
 ### JSON summary
 
