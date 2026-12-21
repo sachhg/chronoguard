@@ -4,4 +4,4 @@ Lives on its own so modules can read it without importing the package root,
 which imports them back.
 """
 
-__version__ = "0.2.1"
+__version__ = "0.3.0"
