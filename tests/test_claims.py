@@ -178,7 +178,7 @@ class TestClaimReport:
 
 class TestClaimClassifier:
     def test_end_to_end_with_a_scripted_judge(self) -> None:
-        texts = [t for t, _, _ in LABELLED_CLAIMS]
+        texts = [c.text for c in LABELLED_CLAIMS]
         client = ScriptedJudgeClient(
             claims=texts,
             verdicts={
