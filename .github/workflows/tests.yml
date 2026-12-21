@@ -81,6 +81,7 @@ jobs:
               "chronoguard/data/model_cutoffs.json",
               "chronoguard/fixtures/data/web_corpus.json",
               "chronoguard/fixtures/data/doc_store.json",
+              "chronoguard/fixtures/claims.py",
           }
           missing = required - names
           assert not missing, f"wheel is missing packaged data: {missing}"
