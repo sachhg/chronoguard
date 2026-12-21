@@ -29,6 +29,7 @@ from chronoguard.probe import (
     load_probe_cases,
 )
 from chronoguard.report import RISK_ORDER, ScenarioConfig, risk_at_least, run_scenario
+from chronoguard.selfcheck import DEFAULT_SLOW_SECONDS, VERDICT_ORDER, grade_judge
 
 #: What the shell sees. Documented so a CI job can branch on them.
 EXIT_OK = 0
@@ -440,6 +441,64 @@ def probe(
             "\nIt also failed most controls, so a low leakage score here means it "
             "can't answer, not that it's blinded."
         )
+
+
+@app.command("self-check")
+def self_check(
+    judge: Annotated[
+        Optional[str], typer.Option(help="Judge model to grade. Discovered at runtime if unset.")
+    ] = None,
+    fail_on: Annotated[
+        str,
+        typer.Option(help="Exit 3 when the verdict reaches this level: unfit, caution, or never."),
+    ] = "unfit",
+    slow_seconds: Annotated[
+        float, typer.Option(help="A call slower than this gets a caution.")
+    ] = DEFAULT_SLOW_SECONDS,
+    as_json: Annotated[bool, typer.Option("--json", help="Emit the grade as JSON.")] = False,
+    host: Annotated[Optional[str], typer.Option(help="Ollama host.")] = None,
+    backend: Annotated[
+        str, typer.Option(help="ollama or openai-compat.")
+    ] = "ollama",
+    base_url: Annotated[
+        Optional[str],
+        typer.Option(help="Root of an OpenAI-compatible API. Implies --backend openai-compat."),
+    ] = None,
+) -> None:
+    """Grade a claim judge on labelled claims before trusting its numbers.
+
+    Runs the packaged claims (facts, hedges, absence statements, grounded
+    negations, real leaks) past the judge one at a time and says whether it's
+    fit to label a report. Unlike the other commands this exits 3 on an unfit
+    judge by default: a pass/fail answer is the whole point of it.
+    """
+    if fail_on != "never" and fail_on not in VERDICT_ORDER:
+        typer.secho(
+            f"--fail-on must be never, unfit or caution, got {fail_on!r}",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=EXIT_BAD_ARGUMENT)
+
+    try:
+        grade = grade_judge(
+            _resolve(backend, host, base_url), judge, slow_seconds=slow_seconds
+        )
+    except BackendUnavailable as exc:
+        raise _die(exc) from exc
+
+    if as_json:
+        typer.echo(json.dumps(grade.summary(), indent=2))
+    else:
+        typer.echo(grade.render())
+
+    if fail_on != "never" and VERDICT_ORDER.index(grade.verdict) >= VERDICT_ORDER.index(fail_on):
+        typer.secho(
+            f"\n--fail-on {fail_on}: judge {grade.model} came back {grade.verdict}.",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=EXIT_THRESHOLD)
 
 
 @app.command()

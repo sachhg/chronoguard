@@ -352,6 +352,16 @@ class ClaimClassifier:
             report.claims.append(self._classify_one(judge, text, block, index))
         return report
 
+    def classify_claim(self, text: str, evidence: list[EvidenceRecord]) -> Claim:
+        """Label one claim, already split out, against `evidence`.
+
+        What `chronoguard self-check` uses to grade a judge claim by claim.
+        """
+        judge = self.model or self.client.pick_model()
+        block = format_evidence(evidence) if evidence else "(no documents were provided)"
+        index = {str(i): record.source_id for i, record in enumerate(evidence, 1)}
+        return self._classify_one(judge, text, block, index)
+
     def _decompose(self, judge: str, answer: str) -> list[str]:
         reply = self._ask(judge, self.DECOMPOSE_PROMPT.format(answer=answer))
         claims = parse_claims(reply, max_claims=self.max_claims)
