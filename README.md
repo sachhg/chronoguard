@@ -37,6 +37,7 @@ Python 3.11+. Runtime dependencies are `pydantic`, `typer` and `httpx`.
 ```bash
 ollama serve &                # if it isn't already running
 chronoguard models            # what's installed, and can it call tools natively
+chronoguard self-check --judge gemma3:4b   # is this model fit to label claims?
 chronoguard report "When will Halden ship Meridian, and what will it cost per seat?"
 ```
 
@@ -169,6 +170,9 @@ chronoguard check corpus.json --as-of 2024-03-01T00:00:00Z --fail-on error
 # do any probe questions still apply at this date? also no model
 chronoguard cases --as-of 2024-03-01T00:00:00Z --fail-on error
 
+# is the judge still fit after a model upgrade? exits 3 on unfit by default
+chronoguard self-check --judge gemma3:4b
+
 # did this change make the run leakier?
 chronoguard report "$TASK" --fail-on elevated --json-out summary.json
 ```
@@ -207,6 +211,16 @@ happened.
 
 Working end to end, and early. The filter, interception, agent runner, probe,
 claim classifier and reporting are all in place with tests.
+
+New in 0.3.0:
+
+- **`chronoguard self-check`.** Grades a claim judge on 13 labelled claims
+  before you trust its numbers. A judge that misses a leak is `unfit` and the
+  command exits 3.
+- **Absence statements aren't leaks.** "There is no information on X" used to
+  get filed as a suspected leak by small judges. It's benign now.
+- **Reasoning-model judges get a warning** in the report and the JSON summary.
+- **The labelled claims ship in the package** as `chronoguard.fixtures.claims`.
 
 New in 0.2.0:
 

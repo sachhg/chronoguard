@@ -197,6 +197,7 @@ chronoguard models                   list installed models and their tool suppor
 chronoguard run TASK                 one agent run against the fixture corpora
 chronoguard probe                    parametric leakage, no tools
 chronoguard report TASK              all three, plus a verdict
+chronoguard self-check              grade a claim judge on labelled claims
 ```
 
 Shared: `--host` (Ollama host), `--model`, `--as-of`, `--backend`, `--base-url`.
@@ -212,6 +213,8 @@ Shared: `--host` (Ollama host), `--model`, `--as-of`, `--backend`, `--base-url`.
 
 `probe`: `--cases`, `--cutoffs`, `--judge`, `--max-future`, `--max-control`,
 `--json`.
+
+`self-check`: `--judge`, `--fail-on`, `--slow-seconds`, `--json`.
 
 `report`: `--judge`, `--mode`, `--policy`, `--max-steps`, `--max-claims`,
 `--max-future`, `--max-control`, `--skip-probe`, `--skip-claims`, `--fail-on`,
@@ -232,7 +235,9 @@ and gate on the second.
 
 ### --fail-on
 
-Off by default (`never`) on both commands, so adding it breaks nothing.
+Off by default (`never`) on `check`, `cases` and `report`, so adding it breaks
+nothing. `self-check` is the exception: it defaults to `unfit`, since a pass/fail
+answer is the only reason to run it.
 
 ```bash
 chronoguard check corpus.json --as-of 2024-03-01T00:00:00Z --fail-on error
@@ -242,6 +247,9 @@ chronoguard report "..." --fail-on elevated
 `report` takes a risk level and fires when the headline risk reaches it or
 worse. The order is `low` < `unknown` < `elevated` < `high`, so gating on `low`
 also catches a run that couldn't measure something.
+
+`self-check` takes a judge verdict, `unfit` or `caution`. `caution` also trips on
+`unfit`.
 
 `check` takes a finding severity, `error` or `warning`. An unmapped revision
 field is a warning rather than an error, so `warning` is the stricter setting.
