@@ -32,6 +32,9 @@ chronoguard --help
 
 Python 3.11+. Runtime dependencies are `pydantic`, `typer` and `httpx`.
 
+On PyPI it's `chronoguard-llm`, since `chronoguard` belongs to another project.
+You still `import chronoguard` and run `chronoguard`.
+
 ## Quickstart
 
 ```bash
