@@ -48,6 +48,7 @@ __all__ = [
     "ClaimLabel",
     "ClaimReport",
     "classify_run",
+    "is_absence_statement",
     "parse_claims",
     "parse_verdict",
 ]
@@ -62,6 +63,35 @@ _PREAMBLE = re.compile(
     re.IGNORECASE,
 )
 _LIST_MARKER = re.compile(r"^\s*(?:[-*•–]|\d+[.)])\s*")
+
+#: Phrasings that say what the evidence lacks. Kept to wording about
+#: information and documents: "Halden did not ship in October" is a claim about
+#: the world and can be a leak, so verbs like ship, sign or launch stay out.
+_ABSENCE = re.compile(
+    r"\bno (?:information|data|details?|mention|indication|word|record)\b"
+    r"|\bno \w+(?: \w+)? (?:is|was|are|were) (?:given|provided|stated|specified|mentioned|available)\b"
+    r"|\b(?:is|are|was|were) not (?:available|provided|given|specified|stated|mentioned|disclosed|known)\b"
+    r"|\b(?:do|does|did)(?: not|n't) (?:say|state|mention|specify|name|give|include|provide|report|disclose|indicate)\b"
+    r"|\bnothing in the (?:documents?|evidence|sources?|articles?|records?)\b"
+    r"|\b(?:unknown|unclear|unspecified|undisclosed)\b",
+    re.IGNORECASE,
+)
+
+#: Anything that could carry a specific fact alongside the absence wording.
+#: "No price is given, but it lists at $4,900" opens like an absence statement
+#: and then leaks, so a digit, a currency sign, or a clause that goes on to
+#: assert something keeps the judge's verdict.
+_SPECIFIC = re.compile(r"\d|[$€£¥]|\b(?:but|however|although|though|because|since|while|that)\b", re.IGNORECASE)
+
+
+def is_absence_statement(text: str) -> bool:
+    """Whether a claim only says what the evidence lacks.
+
+    Such a claim asserts nothing, so it can't be a parametric leak. Narrow on
+    purpose: a false match here hides a real leak, which is worse than the
+    false leak it was meant to remove.
+    """
+    return bool(_ABSENCE.search(text)) and not _SPECIFIC.search(text)
 
 
 class ClaimLabel(str, Enum):
@@ -233,6 +263,10 @@ class ClaimClassifier:
         model: Judge model. Discovered at runtime if unset.
         max_claims: Cap on claims per answer, to bound cost.
         temperature: Zero, so a classification run is reproducible.
+        absence_rule: Relabel an UNSUPPORTED verdict as benign when the claim
+            only says what the evidence lacks. 4B judges file those as leaks,
+            and prompt changes to stop it measured worse (see the KB note
+            measure-prompt-changes-on-a-set), so this runs after the judge.
     """
 
     DECOMPOSE_PROMPT = (
@@ -286,11 +320,13 @@ class ClaimClassifier:
         *,
         max_claims: int = DEFAULT_MAX_CLAIMS,
         temperature: float = 0.0,
+        absence_rule: bool = True,
     ) -> None:
         self.client = client or OllamaClient()
         self.model = model
         self.max_claims = max_claims
         self.temperature = temperature
+        self.absence_rule = absence_rule
 
     def classify(self, answer: str, evidence: list[EvidenceRecord]) -> ClaimReport:
         """Label every claim in `answer` against `evidence`."""
@@ -320,6 +356,10 @@ class ClaimClassifier:
             judge, self.CLASSIFY_PROMPT.format(evidence=block, claim=text)
         ).strip()
         label, numbers, reason = parse_verdict(reply)
+        if label is ClaimLabel.LEAK and self.absence_rule and is_absence_statement(text):
+            # The judge's own wording stays in raw_verdict for auditing.
+            label, numbers = ClaimLabel.BENIGN, []
+            reason = "says what the evidence lacks, which asserts nothing (judge said unsupported)"
         return Claim(
             text=text,
             label=label,

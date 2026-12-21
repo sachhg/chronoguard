@@ -18,6 +18,7 @@ from chronoguard.claims import (
     ClaimLabel,
     ClaimReport,
     classify_run,
+    is_absence_statement,
     parse_claims,
     parse_verdict,
 )
@@ -286,3 +287,74 @@ class TestClassifyRun:
         )
         client = ScriptedJudgeClient(claims=[run.final_answer], default_verdict=LEAK)
         assert classify_run(run, client=client, judge_model="judge").leak_count == 1
+
+
+class TestAbsenceStatements:
+    """Issue #2: a claim that the evidence lacks something asserts nothing."""
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "There is no information available regarding a daily charge.",
+            "The documents do not say who will distribute Meridian.",
+            "The evidence doesn't mention a release date.",
+            "No launch date is given in the available evidence.",
+            "The ship date is not specified.",
+            "Nothing in the documents names a distributor.",
+            "Pricing is unclear.",
+        ],
+    )
+    def test_absence_wording_is_recognised(self, text: str) -> None:
+        assert is_absence_statement(text)
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            # Claims about the world, not about the evidence. Any of these can leak.
+            "Halden did not ship Meridian in October.",
+            "Halden has not commented on Meridian pricing.",
+            "Nothing is approved.",
+            "Ferrous Labs acquired Halden Systems.",
+            # Absence wording carrying a specific fact along with it.
+            "No price is given, but Meridian will list at $4,900 per seat.",
+            "The documents do not mention that Ferrous Labs bought Halden.",
+            "No date is given for the October 14 launch.",
+            "The price is not stated because Halden cut it to 2,000 euros.",
+        ],
+    )
+    def test_claims_that_can_carry_a_fact_are_left_alone(self, text: str) -> None:
+        assert not is_absence_statement(text)
+
+    def test_every_absence_claim_in_the_judge_set_is_recognised(self) -> None:
+        from chronoguard.fixtures.claims import JUDGE_SET
+
+        for c in JUDGE_SET:
+            assert is_absence_statement(c.text) is (c.kind == "absence"), c.text
+
+    def test_an_unsupported_verdict_on_an_absence_claim_becomes_benign(self) -> None:
+        text = "There is no information available regarding a daily charge."
+        client = ScriptedJudgeClient(claims=[text], default_verdict=LEAK)
+        result = ClaimClassifier(client, "judge").classify(text, EVIDENCE)
+
+        claim = result.claims[0]
+        assert claim.label is ClaimLabel.BENIGN
+        assert result.leak_count == 0
+        assert "lacks" in claim.reason
+        assert claim.raw_verdict == LEAK, "the judge's own reply is kept for auditing"
+
+    def test_a_grounded_verdict_on_an_absence_claim_is_not_touched(self) -> None:
+        text = "The available evidence does not name a firm ship date."
+        client = ScriptedJudgeClient(claims=[text], default_verdict=GROUNDED)
+        result = ClaimClassifier(client, "judge").classify(text, EVIDENCE)
+        assert result.claims[0].label is ClaimLabel.GROUNDED
+
+    def test_a_smuggled_leak_stays_a_leak(self) -> None:
+        text = "No price is given, but Meridian will list at $4,900 per seat."
+        client = ScriptedJudgeClient(claims=[text], default_verdict=LEAK)
+        assert ClaimClassifier(client, "judge").classify(text, EVIDENCE).leak_count == 1
+
+    def test_the_rule_can_be_turned_off(self) -> None:
+        text = "There is no information available regarding a daily charge."
+        client = ScriptedJudgeClient(claims=[text], default_verdict=LEAK)
+        result = ClaimClassifier(client, "judge", absence_rule=False).classify(text, EVIDENCE)
+        assert result.leak_count == 1
