@@ -463,23 +463,33 @@ A couple of notes:
   isn't well grounded, it just isn't asserting much, so hedges stay out of the
   denominator.
 - **Judge quality depends on the judge model, and bigger is not better.**
-  `tests/claim_fixtures.py` holds answer-plus-evidence fixtures with known
-  correct labels. Measured on eleven of them:
+  `chronoguard self-check --judge <model>` grades a judge on the 13 labelled
+  claims in `chronoguard.fixtures.claims` (facts, a hedge, absence statements,
+  grounded negations, and a leak hidden behind an absence opener) and says
+  `ok`, `caution` or `unfit`. Measured with 0.3.0:
 
-  | Judge | Correct | False leaks | Missed leaks | Slowest call |
-  | --- | --- | --- | --- | --- |
-  | `gemma3:4b` | 10/11 | 0 | 0 | seconds |
-  | `qwen3:4b` | 8/11 | 1 | 1 | 165s |
+  | Judge | Correct | False leaks | Missed leaks | Slowest call | Verdict |
+  | --- | --- | --- | --- | --- | --- |
+  | `gemma3:4b` | 12/13 | 1 | 0 | 3s | caution |
+  | `qwen3:4b` | 8/13 | 0 | 2 | 164s | unfit |
 
-  The reasoning model is worse and about a hundred times slower. It labelled the
+  The reasoning model is worse and about fifty times slower. It labelled the
   invented claim "Meridian will ship on October 14 at $4,900 per seat" as
-  **grounded**, so a leak would have been reported as evidence-backed.
-  Classification is mechanical, so pick something fast: `--judge gemma3:4b`.
+  **grounded**, so a leak would have been reported as evidence-backed. A report
+  whose judge advertises the `thinking` capability now carries a judge warning
+  saying so. Classification is mechanical, so pick something fast:
+  `--judge gemma3:4b`.
 
-  Negation is the weak spot for both. A claim like "the documents do not give a
-  price" asserts nothing and is occasionally filed as a leak. Check your own
-  judge against the fixtures before trusting the labels: score it, change one
-  thing, score again.
+- **Absence statements are benign.** "There is no information available
+  regarding a daily charge" asserts nothing, but gemma3:4b filed claims like it
+  as leaks (10/13 with 3 false leaks before 0.3.0). The classifier now relabels
+  an UNSUPPORTED verdict as benign when the claim only says what the evidence
+  lacks, unless it also carries a number, a currency sign or a clause like
+  "but ...". `ClaimClassifier(absence_rule=False)` turns that off.
+
+  Grounded negations are still the weak spot. gemma3:4b files "No pricing model
+  for Meridian has been approved" as a leak even though document 3 says nothing
+  is approved. Run `self-check` on your own judge before trusting the labels.
 
 ## Putting it together
 
