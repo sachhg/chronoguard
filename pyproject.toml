@@ -3,8 +3,8 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "chronoguard"
-version = "0.3.0"
+name = "chronoguard-llm"
+version = "0.3.1"
 description = "Point-in-time leakage guard for LLM agents: filter tool results by publication and revision date, and measure what the model already knew."
 readme = "README.md"
 requires-python = ">=3.11"

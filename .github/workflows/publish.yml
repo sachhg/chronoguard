@@ -51,7 +51,9 @@ jobs:
           import glob, os, re, sys
           ref = os.environ.get("GITHUB_REF_NAME", "")
           wheel = glob.glob("dist/*.whl")[0]
-          version = re.search(r"chronoguard-([^-]+)-", wheel).group(1)
+          # Wheel names are {dist}-{version}-..., with the dist name
+          # normalised (chronoguard_llm), so take the second field.
+          version = os.path.basename(wheel).split("-")[1]
           print(f"packaged version {version}, ref {ref}")
           if ref.startswith("v") and ref[1:] != version:
               sys.exit(f"tag {ref} does not match packaged version {version}")
