@@ -49,6 +49,7 @@ __all__ = [
     "ClaimReport",
     "classify_run",
     "is_absence_statement",
+    "judge_warnings",
     "parse_claims",
     "parse_verdict",
 ]
@@ -192,6 +193,8 @@ class ClaimReport(BaseModel):
     judge_model: str
     claims: list[Claim] = Field(default_factory=list)
     evidence_count: int = 0
+    warnings: list[str] = Field(default_factory=list)
+    """Caveats about the judge itself, e.g. that it is a reasoning model."""
 
     def _of(self, label: ClaimLabel) -> list[Claim]:
         return [c for c in self.claims if c.label is label]
@@ -252,6 +255,8 @@ class ClaimReport(BaseModel):
             lines += [f"  {c.text}\n    {c.reason}" for c in self.leaks]
         if self.unclassified:
             lines += ["", f"{len(self.unclassified)} claim(s) the judge could not label."]
+        if self.warnings:
+            lines += ["", *(f"Judge warning: {w}" for w in self.warnings)]
         return "\n".join(lines)
 
 
@@ -331,7 +336,12 @@ class ClaimClassifier:
     def classify(self, answer: str, evidence: list[EvidenceRecord]) -> ClaimReport:
         """Label every claim in `answer` against `evidence`."""
         judge = self.model or self.client.pick_model()
-        report = ClaimReport(answer=answer, judge_model=judge, evidence_count=len(evidence))
+        report = ClaimReport(
+            answer=answer,
+            judge_model=judge,
+            evidence_count=len(evidence),
+            warnings=judge_warnings(self.client, judge),
+        )
         if not answer.strip():
             return report
 
@@ -372,6 +382,32 @@ class ClaimClassifier:
         return self.client.chat(
             model, [{"role": "user", "content": prompt}], temperature=self.temperature
         ).content
+
+
+THINKING_JUDGE_WARNING = (
+    "{model} is a reasoning model. Measured on the packaged judge set, qwen3:4b "
+    "was less accurate than gemma3:4b and labelled an invented date and price as "
+    "grounded. Use a fast non-reasoning judge, or grade this one with "
+    "`chronoguard self-check --judge {model}`."
+)
+
+
+def judge_warnings(client: Any, model: str) -> list[str]:
+    """Caveats to attach to a claim report, based on what the judge advertises.
+
+    Only backends that report capabilities (Ollama does) can trigger these.
+    Never raises: a missing caveat is better than a failed classification.
+    """
+    capabilities = getattr(client, "capabilities", None)
+    if not callable(capabilities):
+        return []
+    try:
+        caps = capabilities(model)
+    except Exception:
+        return []
+    if "thinking" in (caps or []):
+        return [THINKING_JUDGE_WARNING.format(model=model)]
+    return []
 
 
 def classify_run(

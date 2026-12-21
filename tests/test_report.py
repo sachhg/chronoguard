@@ -405,3 +405,21 @@ class TestSummarySchemaVersion:
         # A patch release must not look like a schema change to a consumer.
         summary = scenario().summary()
         assert summary["schema_version"] != summary["chronoguard_version"]
+
+
+class TestJudgeWarnings:
+    def test_warnings_reach_the_json_summary(self) -> None:
+        claims = claim_report()
+        claims.warnings = ["qwen3:4b is a reasoning model."]
+        payload = scenario(claims=claims).summary()
+        assert payload["claims"]["judge_warnings"] == ["qwen3:4b is a reasoning model."]
+
+    def test_no_warnings_is_an_empty_list_not_a_missing_key(self) -> None:
+        assert scenario(claims=claim_report()).summary()["claims"]["judge_warnings"] == []
+
+    def test_warnings_are_rendered(self) -> None:
+        claims = claim_report()
+        claims.warnings = ["qwen3:4b is a reasoning model."]
+        text = scenario(claims=claims).render()
+        assert "judge warning" in text
+        assert "qwen3:4b is a reasoning model." in text

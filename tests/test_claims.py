@@ -19,6 +19,7 @@ from chronoguard.claims import (
     ClaimReport,
     classify_run,
     is_absence_statement,
+    judge_warnings,
     parse_claims,
     parse_verdict,
 )
@@ -358,3 +359,39 @@ class TestAbsenceStatements:
         client = ScriptedJudgeClient(claims=[text], default_verdict=LEAK)
         result = ClaimClassifier(client, "judge", absence_rule=False).classify(text, EVIDENCE)
         assert result.leak_count == 1
+
+
+class _CapsJudge(ScriptedJudgeClient):
+    def __init__(self, caps: list[str] | Exception, **kwargs: object) -> None:
+        super().__init__(**kwargs)  # type: ignore[arg-type]
+        self.caps = caps
+
+    def capabilities(self, model: str) -> list[str]:
+        if isinstance(self.caps, Exception):
+            raise self.caps
+        return self.caps
+
+
+class TestJudgeWarnings:
+    """Issue #3: a reasoning-model judge gets a caveat in the report."""
+
+    def test_a_thinking_judge_is_warned_about(self) -> None:
+        warnings = judge_warnings(_CapsJudge(["completion", "thinking"]), "qwen3:4b")
+        assert len(warnings) == 1
+        assert "qwen3:4b" in warnings[0]
+        assert "self-check" in warnings[0]
+
+    def test_a_plain_judge_gets_no_warning(self) -> None:
+        assert judge_warnings(_CapsJudge(["completion", "tools"]), "gemma3:4b") == []
+
+    def test_a_backend_without_capabilities_gets_no_warning(self) -> None:
+        assert judge_warnings(ScriptedJudgeClient(), "judge") == []
+
+    def test_a_capabilities_failure_never_breaks_classification(self) -> None:
+        assert judge_warnings(_CapsJudge(RuntimeError("down")), "judge") == []
+
+    def test_the_warning_lands_on_the_report(self) -> None:
+        client = _CapsJudge(["thinking"], claims=["A claim here."], default_verdict=GROUNDED)
+        result = ClaimClassifier(client, "qwen3:4b").classify("answer", EVIDENCE)
+        assert result.warnings and "reasoning model" in result.warnings[0]
+        assert "Judge warning" in result.explain()

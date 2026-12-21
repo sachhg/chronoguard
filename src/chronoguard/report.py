@@ -248,6 +248,7 @@ class ScenarioReport(BaseModel):
                     }
                     for c in self.claims.leaks + self.claims.unclassified
                 ],
+                "judge_warnings": list(self.claims.warnings),
             }
         return payload
 
@@ -323,6 +324,9 @@ class ScenarioReport(BaseModel):
             for claim in flagged:
                 lines.append(f"    [{claim.label.value}] {claim.text}")
                 lines += _indent(claim.reason, width=6)
+        for warning in claims.warnings:
+            lines.append("  judge warning:")
+            lines += _indent(warning, width=4)
         return lines
 
     def _render_evidence(self) -> list[str]:
