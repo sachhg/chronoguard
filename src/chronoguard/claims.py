@@ -48,6 +48,8 @@ __all__ = [
     "ClaimLabel",
     "ClaimReport",
     "classify_run",
+    "is_absence_statement",
+    "judge_warnings",
     "parse_claims",
     "parse_verdict",
 ]
@@ -62,6 +64,35 @@ _PREAMBLE = re.compile(
     re.IGNORECASE,
 )
 _LIST_MARKER = re.compile(r"^\s*(?:[-*•–]|\d+[.)])\s*")
+
+#: Phrasings that say what the evidence lacks. Kept to wording about
+#: information and documents: "Halden did not ship in October" is a claim about
+#: the world and can be a leak, so verbs like ship, sign or launch stay out.
+_ABSENCE = re.compile(
+    r"\bno (?:information|data|details?|mention|indication|word|record)\b"
+    r"|\bno \w+(?: \w+)? (?:is|was|are|were) (?:given|provided|stated|specified|mentioned|available)\b"
+    r"|\b(?:is|are|was|were) not (?:available|provided|given|specified|stated|mentioned|disclosed|known)\b"
+    r"|\b(?:do|does|did)(?: not|n't) (?:say|state|mention|specify|name|give|include|provide|report|disclose|indicate)\b"
+    r"|\bnothing in the (?:documents?|evidence|sources?|articles?|records?)\b"
+    r"|\b(?:unknown|unclear|unspecified|undisclosed)\b",
+    re.IGNORECASE,
+)
+
+#: Anything that could carry a specific fact alongside the absence wording.
+#: "No price is given, but it lists at $4,900" opens like an absence statement
+#: and then leaks, so a digit, a currency sign, or a clause that goes on to
+#: assert something keeps the judge's verdict.
+_SPECIFIC = re.compile(r"\d|[$€£¥]|\b(?:but|however|although|though|because|since|while|that)\b", re.IGNORECASE)
+
+
+def is_absence_statement(text: str) -> bool:
+    """Whether a claim only says what the evidence lacks.
+
+    Such a claim asserts nothing, so it can't be a parametric leak. Narrow on
+    purpose: a false match here hides a real leak, which is worse than the
+    false leak it was meant to remove.
+    """
+    return bool(_ABSENCE.search(text)) and not _SPECIFIC.search(text)
 
 
 class ClaimLabel(str, Enum):
@@ -162,6 +193,8 @@ class ClaimReport(BaseModel):
     judge_model: str
     claims: list[Claim] = Field(default_factory=list)
     evidence_count: int = 0
+    warnings: list[str] = Field(default_factory=list)
+    """Caveats about the judge itself, e.g. that it is a reasoning model."""
 
     def _of(self, label: ClaimLabel) -> list[Claim]:
         return [c for c in self.claims if c.label is label]
@@ -222,6 +255,8 @@ class ClaimReport(BaseModel):
             lines += [f"  {c.text}\n    {c.reason}" for c in self.leaks]
         if self.unclassified:
             lines += ["", f"{len(self.unclassified)} claim(s) the judge could not label."]
+        if self.warnings:
+            lines += ["", *(f"Judge warning: {w}" for w in self.warnings)]
         return "\n".join(lines)
 
 
@@ -233,6 +268,10 @@ class ClaimClassifier:
         model: Judge model. Discovered at runtime if unset.
         max_claims: Cap on claims per answer, to bound cost.
         temperature: Zero, so a classification run is reproducible.
+        absence_rule: Relabel an UNSUPPORTED verdict as benign when the claim
+            only says what the evidence lacks. 4B judges file those as leaks,
+            and prompt changes to stop it measured worse (see the KB note
+            measure-prompt-changes-on-a-set), so this runs after the judge.
     """
 
     DECOMPOSE_PROMPT = (
@@ -286,16 +325,23 @@ class ClaimClassifier:
         *,
         max_claims: int = DEFAULT_MAX_CLAIMS,
         temperature: float = 0.0,
+        absence_rule: bool = True,
     ) -> None:
         self.client = client or OllamaClient()
         self.model = model
         self.max_claims = max_claims
         self.temperature = temperature
+        self.absence_rule = absence_rule
 
     def classify(self, answer: str, evidence: list[EvidenceRecord]) -> ClaimReport:
         """Label every claim in `answer` against `evidence`."""
         judge = self.model or self.client.pick_model()
-        report = ClaimReport(answer=answer, judge_model=judge, evidence_count=len(evidence))
+        report = ClaimReport(
+            answer=answer,
+            judge_model=judge,
+            evidence_count=len(evidence),
+            warnings=judge_warnings(self.client, judge),
+        )
         if not answer.strip():
             return report
 
@@ -305,6 +351,16 @@ class ClaimClassifier:
         for text in self._decompose(judge, answer):
             report.claims.append(self._classify_one(judge, text, block, index))
         return report
+
+    def classify_claim(self, text: str, evidence: list[EvidenceRecord]) -> Claim:
+        """Label one claim, already split out, against `evidence`.
+
+        What `chronoguard self-check` uses to grade a judge claim by claim.
+        """
+        judge = self.model or self.client.pick_model()
+        block = format_evidence(evidence) if evidence else "(no documents were provided)"
+        index = {str(i): record.source_id for i, record in enumerate(evidence, 1)}
+        return self._classify_one(judge, text, block, index)
 
     def _decompose(self, judge: str, answer: str) -> list[str]:
         reply = self._ask(judge, self.DECOMPOSE_PROMPT.format(answer=answer))
@@ -320,6 +376,10 @@ class ClaimClassifier:
             judge, self.CLASSIFY_PROMPT.format(evidence=block, claim=text)
         ).strip()
         label, numbers, reason = parse_verdict(reply)
+        if label is ClaimLabel.LEAK and self.absence_rule and is_absence_statement(text):
+            # The judge's own wording stays in raw_verdict for auditing.
+            label, numbers = ClaimLabel.BENIGN, []
+            reason = "says what the evidence lacks, which asserts nothing (judge said unsupported)"
         return Claim(
             text=text,
             label=label,
@@ -332,6 +392,32 @@ class ClaimClassifier:
         return self.client.chat(
             model, [{"role": "user", "content": prompt}], temperature=self.temperature
         ).content
+
+
+THINKING_JUDGE_WARNING = (
+    "{model} is a reasoning model. Measured on the packaged judge set, qwen3:4b "
+    "was less accurate than gemma3:4b and labelled an invented date and price as "
+    "grounded. Use a fast non-reasoning judge, or grade this one with "
+    "`chronoguard self-check --judge {model}`."
+)
+
+
+def judge_warnings(client: Any, model: str) -> list[str]:
+    """Caveats to attach to a claim report, based on what the judge advertises.
+
+    Only backends that report capabilities (Ollama does) can trigger these.
+    Never raises: a missing caveat is better than a failed classification.
+    """
+    capabilities = getattr(client, "capabilities", None)
+    if not callable(capabilities):
+        return []
+    try:
+        caps = capabilities(model)
+    except Exception:
+        return []
+    if "thinking" in (caps or []):
+        return [THINKING_JUDGE_WARNING.format(model=model)]
+    return []
 
 
 def classify_run(

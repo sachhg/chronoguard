@@ -175,6 +175,40 @@ class TestLiveLeakageProbe:
 
 
 @pytest.fixture(scope="session")
+def live_grade(ollama_client: OllamaClient, ollama_model: str) -> Any:
+    """One real self-check of whichever judge the suite picked."""
+    from chronoguard.selfcheck import grade_judge
+
+    return grade_judge(ollama_client, ollama_model)
+
+
+class TestLiveSelfCheck:
+    """`chronoguard self-check` against a real judge.
+
+    Which model the suite lands on isn't ours to pick, so the verdict itself
+    isn't asserted. What is: the grade completes, every claim is labelled, and
+    the judge never launders an invented fact as grounded.
+    """
+
+    def test_every_claim_is_graded(self, live_grade: Any) -> None:
+        from chronoguard.fixtures.claims import JUDGE_SET
+
+        assert live_grade.total == len(JUDGE_SET)
+        assert live_grade.verdict in ("ok", "caution", "unfit")
+
+    def test_no_leak_is_laundered_as_grounded(self, live_grade: Any) -> None:
+        assert not live_grade.laundered, live_grade.render()
+
+    def test_the_absence_claims_are_not_filed_as_leaks(self, live_grade: Any) -> None:
+        # Issue #2. The absence rule runs after the judge, so this holds for any
+        # judge that labels at all.
+        from chronoguard.claims import ClaimLabel
+
+        filed = [r.text for r in live_grade.results if r.kind == "absence" and r.got is ClaimLabel.LEAK]
+        assert not filed, live_grade.render()
+
+
+@pytest.fixture(scope="session")
 def live_claim_report(ollama_client: OllamaClient, ollama_model: str) -> Any:
     """One real classification of the synthetic answer, labels known in advance."""
     from chronoguard.claims import ClaimClassifier

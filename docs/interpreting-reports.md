@@ -105,8 +105,15 @@ prove where from. And `groundedness` excludes benign claims, so an answer that
 hedges its way to 100% while asserting almost nothing is possible. Read it next
 to the claim count.
 
-Judge quality varies by model. If claim labels look wrong, check the judge
-against the fixtures in `tests/claim_fixtures.py` before trusting the numbers.
+Judge quality varies by model. Run `chronoguard self-check --judge <model>`
+before trusting the numbers: it grades the judge on labelled claims and says
+`ok`, `caution` or `unfit`. A report whose judge is a reasoning model carries a
+`judge warning` line (and `claims.judge_warnings` in the JSON) saying so.
+
+A claim that only says what the evidence lacks, like "there is no information
+available regarding a daily charge", is benign even when the judge calls it
+unsupported. That relabel happens after the judge, and the judge's own reply is
+kept in the claim's raw verdict.
 
 ## What to do about a bad verdict
 
