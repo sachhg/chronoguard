@@ -25,15 +25,21 @@ model already knows. If a measurement is skipped or inconclusive, the verdict is
 ## Install
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+pip install chronoguard-llm
 chronoguard --help
 ```
 
-Python 3.11+. Runtime dependencies are `pydantic`, `typer` and `httpx`.
+The [PyPI package](https://pypi.org/project/chronoguard-llm/) is
+`chronoguard-llm`, since `chronoguard` belongs to another project. You still
+`import chronoguard` and run `chronoguard`. Python 3.11+. Runtime dependencies
+are `pydantic`, `typer` and `httpx`.
 
-On PyPI it's `chronoguard-llm`, since `chronoguard` belongs to another project.
-You still `import chronoguard` and run `chronoguard`.
+From a clone, for development:
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+```
 
 ## Quickstart
 
